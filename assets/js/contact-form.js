@@ -23,8 +23,12 @@ const KP_CONTACT_CONFIG = {
     return (dict[lang] && dict[lang][key]) || (dict.en && dict.en[key]) || fallback;
   }
 
-  function showStatus(type, html) {
+  // Remember what is shown so it can be re-translated when the visitor switches language
+  let lastStatus = null;
+
+  function showStatus(type, html, render) {
     if (!statusBox) return;
+    lastStatus = render ? { type: type, render: render } : null;
     statusBox.className = 'contact-form-status contact-form-status-' + type;
     statusBox.innerHTML = html;
     statusBox.hidden = false;
@@ -42,13 +46,22 @@ const KP_CONTACT_CONFIG = {
       .replace('{email}', mail);
   }
 
+  function successMessage() {
+    return t('contact.form.success',
+      'Thank you. Your request has been sent to K-Precision. We will reply within 24 business hours.');
+  }
+
+  window.addEventListener('kp-language-change', () => {
+    if (lastStatus && statusBox && !statusBox.hidden) statusBox.innerHTML = lastStatus.render();
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!form.reportValidity()) return;
 
     if (!KP_CONTACT_CONFIG.accessKey || KP_CONTACT_CONFIG.accessKey.indexOf('YOUR_') === 0) {
       console.error('Contact form: Web3Forms access key is not set in assets/js/contact-form.js');
-      showStatus('error', errorMessage());
+      showStatus('error', errorMessage(), errorMessage);
       return;
     }
 
@@ -91,15 +104,14 @@ const KP_CONTACT_CONFIG = {
       if (!res.ok || !data.success) throw new Error(data.message || ('HTTP ' + res.status));
 
       form.reset();
-      showStatus('success', t('contact.form.success',
-        'Thank you. Your request has been sent to K-Precision. We will reply within 24 business hours.'));
+      showStatus('success', successMessage(), successMessage);
     } catch (err) {
       console.error('Contact form submission failed:', err);
-      showStatus('error', errorMessage());
+      showStatus('error', errorMessage(), errorMessage);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = originalLabel;
+        submitBtn.innerHTML = t('contact.form.submit', originalLabel);
       }
     }
   });
