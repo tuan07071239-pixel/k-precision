@@ -109,6 +109,23 @@ function initTabs() {
 }
 
 /* Machining.com Style Manufacturing Technology Accordion & Dynamic Media Switching */
+// Cache of download+decode promises, so every accordion image is ready before the first click
+const techImgCache = {};
+let techSwapToken = 0;
+function preloadTechImage(src) {
+  if (!techImgCache[src]) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    const ready = img.decode
+      ? img.decode()
+      : new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; });
+    techImgCache[src] = ready.catch(() => {}); // on error, still swap (browser shows what it can)
+  }
+  return techImgCache[src];
+}
+window.preloadTechImage = preloadTechImage;
+
 function updateTechMedia(item) {
   if (!item) return;
   const imgSrc = item.getAttribute('data-tech-img');
@@ -119,13 +136,23 @@ function updateTechMedia(item) {
   const imgEl = document.querySelector('.mfg-tech-img');
   const captionEl = document.querySelector('.mfg-tech-caption');
 
-  if (imgEl && imgEl.getAttribute('src') !== imgSrc) {
+  // Compare against the image we are already switching to, so a pending swap is never undone or repeated
+  const currentTarget = imgEl ? (imgEl.dataset.pendingSrc || imgEl.getAttribute('src')) : null;
+  if (imgEl && currentTarget !== imgSrc) {
+    const token = ++techSwapToken;
+    imgEl.dataset.pendingSrc = imgSrc;
     imgEl.classList.add('fade-out');
-    setTimeout(() => {
+    // Swap only once the new image is downloaded and decoded (instant when preloaded)
+    Promise.all([
+      preloadTechImage(imgSrc),
+      new Promise(resolve => setTimeout(resolve, 150))
+    ]).then(() => {
+      if (token !== techSwapToken) return; // a newer click took over
       imgEl.src = imgSrc;
       if (imgAlt) imgEl.alt = imgAlt;
+      delete imgEl.dataset.pendingSrc;
       imgEl.classList.remove('fade-out');
-    }, 150);
+    });
   }
 
   if (captionEl && captionKey) {
@@ -161,8 +188,20 @@ function initAccordion() {
   const accordion = document.getElementById('techAccordion');
   if (!accordion) return;
 
+  // Preload every technology image once the page has loaded, so switching is instant from the first click
+  const preloadAll = () => accordion.querySelectorAll('[data-tech-img]').forEach(item => {
+    preloadTechImage(item.getAttribute('data-tech-img'));
+  });
+  if (document.readyState === 'complete') preloadAll();
+  else window.addEventListener('load', preloadAll, { once: true });
+
   const headers = accordion.querySelectorAll('.mfg-acc-header');
   headers.forEach(header => {
+    // Start downloading as soon as the visitor points at or touches a header, in case the page is still loading
+    const warm = () => preloadTechImage(header.closest('.mfg-acc-item')?.getAttribute('data-tech-img') || '');
+    header.addEventListener('pointerenter', warm, { once: true });
+    header.addEventListener('focus', warm, { once: true });
+    header.addEventListener('touchstart', warm, { once: true, passive: true });
     header.addEventListener('click', (e) => {
       e.preventDefault();
       toggleAccordion(header);
