@@ -80,7 +80,7 @@ const KP_CONTACT_CONFIG = {
       'Name': name,
       'Company': company,
       'email': value('contactEmail'),
-      'Phone': value('contactPhone'),
+
       'Area of interest': interest,
       'Workpiece material & machine': value('contactWorkpiece'),
       'Specifications / quantities': value('contactDetails'),
