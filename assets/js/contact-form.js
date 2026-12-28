@@ -17,22 +17,28 @@ const KP_CONTACT_CONFIG = {
   const statusBox = document.getElementById('contactFormStatus');
   const submitBtn = form.querySelector('button[type="submit"]');
 
-  function t(key, fallback) {
-    const lang = localStorage.getItem('kp-lang') || 'en';
-    const dict = window.KP_TRANSLATIONS || {};
-    return (dict[lang] && dict[lang][key]) || (dict.en && dict.en[key]) || fallback;
-  }
+  // All three languages go in; CSS shows the one the visitor picked, also after a switch
+  const text = (en, ko, vi) =>
+    '<span class="t-en" lang="en">' + en + '</span><span class="t-ko" lang="ko">' + ko + '</span><span class="t-vi" lang="vi">' + vi + '</span>';
+  const mail = '<a href="mailto:' + KP_CONTACT_CONFIG.inbox + '">' + KP_CONTACT_CONFIG.inbox + '</a>';
+  const MESSAGES = {
+    sending: text('Sending...', '전송 중...', 'Đang gửi...'),
+    success: text(
+      'Thank you. Your request has been sent to K-Precision. We will reply within 24 business hours.',
+      '감사합니다. 문의가 K-Precision에 전달되었습니다. 영업일 기준 24시간 이내에 회신드리겠습니다.',
+      'Cảm ơn bạn. Yêu cầu đã được gửi đến K-Precision. Chúng tôi sẽ phản hồi trong vòng 24 giờ làm việc.'),
+    error: text(
+      'Sorry, your request could not be sent. Please email us directly at ' + mail + '.',
+      '죄송합니다. 문의를 전송하지 못했습니다. ' + mail + '(으)로 직접 이메일을 보내 주십시오.',
+      'Rất tiếc, chưa gửi được yêu cầu. Vui lòng gửi email trực tiếp đến ' + mail + '.')
+  };
 
-  // Remember what is shown so it can be re-translated when the visitor switches language
-  let lastStatus = null;
-
-  function showStatus(type, html, render) {
+  function showStatus(type) {
     if (!statusBox) return;
-    lastStatus = render ? { type: type, render: render } : null;
-    statusBox.className = 'contact-form-status contact-form-status-' + type;
-    statusBox.innerHTML = html;
+    statusBox.className = 'form-status form-status-' + type;
+    statusBox.innerHTML = MESSAGES[type];
     statusBox.hidden = false;
-    statusBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    statusBox.scrollIntoView({ block: 'nearest' });
   }
 
   function value(id) {
@@ -40,20 +46,12 @@ const KP_CONTACT_CONFIG = {
     return el ? el.value.trim() : '';
   }
 
-  function errorMessage() {
-    const mail = '<a href="mailto:' + KP_CONTACT_CONFIG.inbox + '">' + KP_CONTACT_CONFIG.inbox + '</a>';
-    return t('contact.form.error', 'Sorry, your request could not be sent. Please email us directly at {email}.')
-      .replace('{email}', mail);
+  // Product links open this page as contact.html?product=cutting: preselect that product
+  const interestSelect = document.getElementById('contactInterest');
+  const product = new URLSearchParams(location.search).get('product');
+  if (interestSelect && [...interestSelect.options].some((o) => o.value && o.value === product)) {
+    interestSelect.value = product;
   }
-
-  function successMessage() {
-    return t('contact.form.success',
-      'Thank you. Your request has been sent to K-Precision. We will reply within 24 business hours.');
-  }
-
-  window.addEventListener('kp-language-change', () => {
-    if (lastStatus && statusBox && !statusBox.hidden) statusBox.innerHTML = lastStatus.render();
-  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -61,7 +59,7 @@ const KP_CONTACT_CONFIG = {
 
     if (!KP_CONTACT_CONFIG.accessKey || KP_CONTACT_CONFIG.accessKey.indexOf('YOUR_') === 0) {
       console.error('Contact form: Web3Forms access key is not set in assets/js/contact-form.js');
-      showStatus('error', errorMessage(), errorMessage);
+      showStatus('error');
       return;
     }
 
@@ -80,17 +78,16 @@ const KP_CONTACT_CONFIG = {
       'Name': name,
       'Company': company,
       'email': value('contactEmail'),
-
       'Area of interest': interest,
       'Workpiece material & machine': value('contactWorkpiece'),
       'Specifications / quantities': value('contactDetails'),
-      'Page language': (localStorage.getItem('kp-lang') || 'en').toUpperCase()
+      'Page language': document.documentElement.lang.toUpperCase()
     };
 
     const originalLabel = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerHTML = t('contact.form.sending', 'Sending...');
+      submitBtn.innerHTML = MESSAGES.sending;
     }
     if (statusBox) statusBox.hidden = true;
 
@@ -104,14 +101,14 @@ const KP_CONTACT_CONFIG = {
       if (!res.ok || !data.success) throw new Error(data.message || ('HTTP ' + res.status));
 
       form.reset();
-      showStatus('success', successMessage(), successMessage);
+      showStatus('success');
     } catch (err) {
       console.error('Contact form submission failed:', err);
-      showStatus('error', errorMessage(), errorMessage);
+      showStatus('error');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = t('contact.form.submit', originalLabel);
+        submitBtn.innerHTML = originalLabel;
       }
     }
   });
